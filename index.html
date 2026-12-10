@@ -2,7 +2,7 @@
 <html lang="pt-br">
 <head>
 <meta charset="UTF-8">
-<title>Sistema de Velocidade + Auditoria Telemetria (V12.7)</title>
+<title>Sistema de Velocidade + Auditoria Telemetria (V12.8)</title>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -283,7 +283,7 @@ button:hover {
 <div class="container" id="elementoPainelCompleto">
 
   <div class="top-bar">
-    <h2>📊 Filtro automático de excessos de velocidades V12.7</h2>
+    <h2>📊 Filtro automático de excessos de velocidades V12.8</h2>
     <div style="display: flex; gap: 6px; align-items: center;">
       Limite: <input type="number" id="limite" value="88" style="width:50px"> km/h
       <button onclick="atualizarLimite()">Atualizar</button>
@@ -417,7 +417,7 @@ button:hover {
 
 </div>
 
-<div class="rodape-versao">Atualizado em 06/11/2026</div>
+<div class="rodape-versao">Atualizado em 10/12/2026</div>
 
 <script>
 let velocidades = [];
@@ -916,6 +916,19 @@ iniciarSupabase();
 restaurarDadosCarga();
 // ===================== FIM BASE DE PLACAS =====================
 
+// Converte o número de data do Excel (ex: 46365.415034722224, como vem nos relatórios .xls da onixsat)
+// para texto dd/mm/aaaa hh:mm:ss. Valores menores que 1 são só hora (hh:mm:ss). Qualquer outro valor é devolvido como está.
+function serialExcelParaTexto(v) {
+  if (typeof v !== 'number' || !isFinite(v) || v <= 0) return v;
+  const p = n => String(n).padStart(2, '0');
+  const totalSeg = Math.round((v - Math.floor(v)) * 86400);
+  const hora = `${p(Math.floor(totalSeg / 3600) % 24)}:${p(Math.floor(totalSeg % 3600 / 60))}:${p(totalSeg % 60)}`;
+  if (v < 1) return hora;
+  if (v < 25569 || v > 80000) return v; // fora do intervalo de datas plausíveis (1970 a ~2118)
+  const d = new Date(Math.round((Math.floor(v) - 25569) * 86400000));
+  return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${hora}`;
+}
+
 function processarTelemetria(file) {
   log("Processando planilha de telemetria...");
   const reader = new FileReader();
@@ -972,7 +985,10 @@ function processarTelemetria(file) {
         .map(linha => {
           const obj = {};
           cabecalho.forEach((nomeCol, idx) => {
-            if (nomeCol) obj[nomeCol] = linha[idx];
+            if (!nomeCol) return;
+            const n = normalizar(nomeCol);
+            const ehDataHora = n === 'data' || n === 'hora' || n.includes('datahora');
+            obj[nomeCol] = ehDataHora ? serialExcelParaTexto(linha[idx]) : linha[idx];
           });
           return obj;
         });
@@ -1366,8 +1382,6 @@ function atualizarTabelaPainelDados() {
 // Remove um registro (linha) de todas as bases de dados (velocidade, coordenadas, data/hora,
 // referência e dados originais da planilha) e refaz os cálculos de pontuação, médias, % e mapa.
 function excluirRegistro(index) {
-  if (!confirm('Deseja realmente excluir este registro? Ele será removido da planilha e a pontuação será recalculada. Esta ação não pode ser desfeita.')) return;
-
   velocidades.splice(index, 1);
   labels.splice(index, 1);
   coordenadas.splice(index, 1);
